@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Lane tasks that wait for your review.
+#
+#   lane-review-count           "● 3 to review" for the tmux status bar, or nothing
+#   lane-review-count --list N  the newest N tasks, one per line, for the Neovim start screen:
+#                               "<age>  <repo>  <title>" (with colors)
+#
+# Same rule as "need review" in the Neovim Lane Inbox: Lane is not working on the
+# task, it is not merged, it changed in the last 14 days, and you have not started
+# to read it or sent notes for it.
+# Repos: every folder with .lane and .git under LANE_REPOS_ROOT (default ~/code).
+# Set it in ~/.config/local/env.sh (machine-local, not in the repo).
+# The scan is cached for 60 s, because tmux calls this every few seconds.
+[[ -f ~/.config/local/env.sh ]] && source ~/.config/local/env.sh
+root="${LANE_REPOS_ROOT:-$HOME/code}"
+cache="${XDG_RUNTIME_DIR:-/tmp}/lane-review-tasks"
+now=$(date +%s)
+
+scan() {
+  for repo in "$root"/*/; do
+    repo=${repo%/}
+    [[ -d $repo/.lane && -d $repo/.git ]] || continue
+    integ=$(grep -oE 'integration_branch"?[[:space:]]*[:=][[:space:]]*"[^"]+"' "$repo/.lane/lane.config" 2>/dev/null | sed -E 's/.*"([^"]+)"$/\1/')
+    integ=${integ:-dev}
+    git -C "$repo" rev-parse -q --verify "origin/$integ" >/dev/null && integ="origin/$integ"
+    reviews="$repo/.git/reviews"
+    path=""
+    while read -r key val; do
+      case $key in
+        worktree) path=$val ;;
+        branch)
+          branch=${val#refs/heads/}
+          [[ $path == "$repo" ]] && continue
+          id=$(basename "$path")
+          dir=$(ls -d "$path"/docs/features/*/tasks/"$id" 2>/dev/null | head -1)
+          [[ -n $dir && -f $dir/task.yaml ]] || continue
+          grep -qE '^status:[[:space:]]*"?(in_progress|queued)' "$dir/task.yaml" && continue
+          git -C "$repo" merge-base --is-ancestor "$branch" "$integ" 2>/dev/null && continue
+          safe=${branch//\//_}
+          [[ -f $reviews/$safe.sent ]] && continue
+          if [[ -s $reviews/$safe.read.json ]]; then
+            r=$(cat "$reviews/$safe.read.json")
+            [[ $r != "{}" && $r != "[]" ]] && continue
+          fi
+          last=$(git -C "$path" log -1 --format=%ct 2>/dev/null || echo 0)
+          (( now - last > 14 * 86400 )) && continue
+          # Title: behavior spec heading ("…: Title"), else the feature doc H1 without "Plan 0091 — ".
+          title=$(grep -m1 '^# ' "$dir/behavior-spec.md" 2>/dev/null | sed -E 's/^# *//; s/^[^:]*: *//')
+          if [[ -z $title || $title == \<* ]]; then
+            title=$(grep -h -m1 '^# ' "$(dirname "$(dirname "$dir")")"/*.md 2>/dev/null | head -1 | sed -E 's/^# *//; s/^[A-Za-z]+ +[0-9]+ *[—-]+ *//')
+          fi
+          [[ -z $title || $title == \<* ]] && title=$id
+          printf '%s\t%s\t%s\n' "$last" "$(basename "$repo")" "$title" ;;
+      esac
+    done < <(git -C "$repo" worktree list --porcelain 2>/dev/null)
+  done | sort -rn
+}
+
+if [[ ! -f $cache || $(( now - $(stat -c %Y "$cache") )) -ge 60 ]]; then
+  scan > "$cache.tmp" && mv "$cache.tmp" "$cache"
+fi
+
+if [[ $1 == --list ]]; then
+  max=${2:-5}
+  total=$(wc -l < "$cache")
+  if (( total == 0 )); then
+    printf '\033[32m✓\033[0m \033[2mNothing waits for review.\033[0m\n'
+    exit 0
+  fi
+  head -n "$max" "$cache" | while IFS=$'\t' read -r ts repo title; do
+    age=$(( (now - ts) / 3600 ))
+    if (( age < 24 )); then age="${age}h"; else age="$(( age / 24 ))d"; fi
+    printf '\033[33m●\033[0m \033[2m%-4s\033[0m %-36.36s \033[2m%s\033[0m\n' "$age" "$title" "${repo#${LANE_REPO_PREFIX:-}}"
+  done
+  (( total > max )) && printf '\033[2m  … %d more · <leader>L opens the Inbox\033[0m\n' $(( total - max ))
+  exit 0
+fi
+
+n=$(wc -l < "$cache")
+(( n > 0 )) && echo "● $n to review"
+exit 0
