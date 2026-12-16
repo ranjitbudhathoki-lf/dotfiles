@@ -1,0 +1,17 @@
+name="Catppuccin Mocha"
+mode=dark
+pair=catppuccin-latte
+ghostty="Catppuccin Mocha"
+nvim=catppuccin-mocha
+bg=#1e1e2e
+bgd=#181825
+hl=#313244
+fg=#cdd6f4
+dim=#6c7086
+acc=#89b4fa
+acc2=#cba6f7
+warn=#fab387
+ok=#a6e3a1
+err=#f38ba8
+y=#f9e2af
+cy=#94e2d5

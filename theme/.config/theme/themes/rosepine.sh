@@ -1,0 +1,17 @@
+name="Rosé Pine Moon"
+mode=dark
+pair=rosepine-dawn
+ghostty="Rose Pine Moon"
+nvim=rose-pine-moon
+bg=#232136
+bgd=#1f1d2e
+hl=#393552
+fg=#e0def4
+dim=#6e6a86
+acc=#c4a7e7
+acc2=#ea9a97
+warn=#f6c177
+ok=#9ccfd8
+err=#eb6f92
+y=#f6c177
+cy=#3e8fb0

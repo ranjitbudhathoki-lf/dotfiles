@@ -1,0 +1,17 @@
+name="Tokyo Night"
+mode=dark
+pair=tokyonight-day
+ghostty="TokyoNight Night"
+nvim=tokyonight-night
+bg=#1a1b26
+bgd=#16161e
+hl=#292e42
+fg=#c0caf5
+dim=#565f89
+acc=#7aa2f7
+acc2=#bb9af7
+warn=#ff9e64
+ok=#9ece6a
+err=#f7768e
+y=#e0af68
+cy=#7dcfff

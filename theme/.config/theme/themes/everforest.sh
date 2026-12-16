@@ -1,0 +1,17 @@
+name="Everforest"
+mode=dark
+pair=
+ghostty="Everforest Dark Hard"
+nvim=everforest
+bg=#272e33
+bgd=#1e2326
+hl=#374145
+fg=#d3c6aa
+dim=#859289
+acc=#7fbbb3
+acc2=#d699b6
+warn=#e69875
+ok=#a7c080
+err=#e67e80
+y=#dbbc7f
+cy=#83c092

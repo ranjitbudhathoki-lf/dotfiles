@@ -1,0 +1,17 @@
+name="Gruvbox Material"
+mode=dark
+pair=
+ghostty="Gruvbox Material Dark"
+nvim=gruvbox-material
+bg=#282828
+bgd=#1d2021
+hl=#3c3836
+fg=#d4be98
+dim=#928374
+acc=#7daea3
+acc2=#d3869b
+warn=#e78a4e
+ok=#a9b665
+err=#ea6962
+y=#d8a657
+cy=#89b482

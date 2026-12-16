@@ -1,0 +1,17 @@
+name="Catppuccin Latte"
+mode=light
+pair=catppuccin
+ghostty="Catppuccin Latte"
+nvim=catppuccin-latte
+bg=#eff1f5
+bgd=#e6e9ef
+hl=#ccd0da
+fg=#4c4f69
+dim=#8c8fa1
+acc=#1e66f5
+acc2=#8839ef
+warn=#fe640b
+ok=#40a02b
+err=#d20f39
+y=#df8e1d
+cy=#179299

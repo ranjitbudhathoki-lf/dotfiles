@@ -1,0 +1,17 @@
+name="Rosé Pine Dawn"
+mode=light
+pair=rosepine
+ghostty="Rose Pine Dawn"
+nvim=rose-pine-dawn
+bg=#faf4ed
+bgd=#f2e9e1
+hl=#dfdad9
+fg=#575279
+dim=#9893a5
+acc=#907aa9
+acc2=#d7827e
+warn=#ea9d34
+ok=#56949f
+err=#b4637a
+y=#ea9d34
+cy=#286983

@@ -1,0 +1,17 @@
+name="Kanagawa"
+mode=dark
+pair=
+ghostty="Kanagawa Wave"
+nvim=kanagawa-wave
+bg=#1f1f28
+bgd=#16161d
+hl=#2a2a37
+fg=#dcd7ba
+dim=#727169
+acc=#7e9cd8
+acc2=#957fb8
+warn=#ffa066
+ok=#98bb6c
+err=#e46876
+y=#e6c384
+cy=#7fb4ca

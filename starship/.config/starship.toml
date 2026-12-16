@@ -1,0 +1,75 @@
+# Starship prompt. Colors: palette "theme" (t_*), added by ~/.local/bin/theme.
+# The theme command writes the palette at the end of this file. Edit only above it.
+#
+#   my-api/app on  main !2 ?1 ..................   3.12  took 3s
+#   ❯
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = true
+command_timeout = 1000
+palette = "theme"
+format = """
+$directory$git_branch$git_state$git_status$fill$python$nodejs$cmd_duration
+$character"""
+
+[fill]
+symbol = " "
+
+[directory]
+style = "bold t_cy"
+repo_root_style = "bold t_cy"
+before_repo_root_style = "t_dim"
+format = "[$path]($style)[$read_only]($read_only_style) "
+read_only = " 󰌾"
+read_only_style = "t_err"
+truncation_length = 4
+truncate_to_repo = true
+truncation_symbol = ""
+
+[git_branch]
+symbol = " "
+style = "t_acc2"
+format = "[on](t_dim) [$symbol$branch]($style) "
+
+[git_state]
+style = "bold t_y"
+format = '[\($state( $progress_current/$progress_total)\)]($style) '
+
+# Git status with counts: ?3 = 3 new (untracked) files, !2 = 2 changed files,
+# +1 = 1 staged file, ✘1 = 1 deleted file, ≡1 = 1 stash, ⇡2 / ⇣1 = commits ahead / behind.
+[git_status]
+style = "t_warn"
+format = "([$all_status$ahead_behind]($style) )"
+untracked = "?${count} "
+modified = "!${count} "
+staged = "+${count} "
+deleted = "✘${count} "
+renamed = "»${count} "
+stashed = "≡${count} "
+conflicted = "=${count} "
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇡${ahead_count}⇣${behind_count}"
+
+[python]
+symbol = " "
+style = "t_y"
+format = "[$symbol$version]($style) "
+version_format = "${major}.${minor}"
+python_binary = ["./.venv/bin/python", "python3", "python"]
+pyenv_version_name = false
+
+[nodejs]
+symbol = "󰎙 "
+style = "t_ok"
+format = "[$symbol$version]($style) "
+version_format = "${major}"
+
+[cmd_duration]
+min_time = 2000
+format = "[took $duration](t_dim)"
+
+[character]
+success_symbol = "[❯](bold t_ok)"
+error_symbol = "[❯](bold t_err)"
+vimcmd_symbol = "[❮](bold t_acc)"

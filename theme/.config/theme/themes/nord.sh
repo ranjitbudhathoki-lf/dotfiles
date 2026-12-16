@@ -1,0 +1,17 @@
+name="Nord"
+mode=dark
+pair=
+ghostty="Nord"
+nvim=nord
+bg=#2e3440
+bgd=#242933
+hl=#3b4252
+fg=#d8dee9
+dim=#616e88
+acc=#88c0d0
+acc2=#b48ead
+warn=#d08770
+ok=#a3be8c
+err=#bf616a
+y=#ebcb8b
+cy=#8fbcbb
