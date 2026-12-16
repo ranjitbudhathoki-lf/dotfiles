@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 
-selected=$(find ~/vyaguta ~ -mindepth 1 -maxdepth 2 -type d | fzf)
+# Theme colors for fzf (written by ~/.local/bin/theme).
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/theme"
+[[ -f $STATE/zsh.sh ]] && source "$STATE/zsh.sh"
+
+# Extra project folders: PROJECT_DIRS in ~/.config/local/env.sh (machine-local).
+[[ -f ~/.config/local/env.sh ]] && source ~/.config/local/env.sh
+# shellcheck disable=SC2086
+selected=$(find ${PROJECT_DIRS:-} ~ -mindepth 1 -maxdepth 2 -type d 2>/dev/null | awk '!seen[$0]++' | sed "s|^$HOME|~|" |
+  fzf --layout=reverse --height=100% --no-border --info=inline-right --prompt='❯ ' --pointer='▌' ${FZF_THEME_OPTS:-} | sed "s|^~|$HOME|")
 
 if [[ -z $selected ]]; then
   exit 0

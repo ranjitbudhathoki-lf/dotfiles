@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The tmux command palette (Ctrl-s Space). Search an action, press Enter to run it.
+# The pane you came from: inside a popup, tmux reports the client's active pane.
+pane=$(tmux display -p '#{pane_id}'); dir=$(tmux display -p '#{pane_current_path}')
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/theme"
+# shellcheck disable=SC1091
+[[ -f $STATE/zsh.sh ]] && source "$STATE/zsh.sh"
+
+# Description <TAB> key <TAB> command. {P} = the pane, {D} = its folder.
+actions=$(cat <<'EOF'
+Split right	Ctrl-s |	split-window -h -t {P} -c {D}
+Split down	Ctrl-s -	split-window -v -t {P} -c {D}
+New tab (window)	Ctrl-s c	new-window -t {P} -c {D}
+Zoom this pane on / off	Ctrl-s z	resize-pane -Z -t {P}
+Close this pane	Ctrl-s x	kill-pane -t {P}
+Rename this tab	Ctrl-s ,	@rename-window
+Rename this project (session)	Ctrl-s $	@rename-session
+Switch project	Ctrl-s f	@projects
+Show all projects and tabs	Ctrl-s w	choose-tree -Zw -t {P}
+Lazygit	Ctrl-s g	@lazygit
+Scratch shell	Ctrl-s t	@scratch
+Change theme	Ctrl-s T	@theme
+Light / dark theme	Ctrl-s L	run-shell -b '~/.local/bin/theme toggle'
+Copy mode (scroll, select, search)	Ctrl-s [	copy-mode -t {P}
+Even layout: side by side	-	select-layout -t {P} even-horizontal
+Even layout: stacked	-	select-layout -t {P} even-vertical
+Layout: main pane left	-	select-layout -t {P} main-vertical
+Swap pane with the next one	Ctrl-s }	swap-pane -D -t {P}
+Move this pane to a new tab	Ctrl-s !	break-pane -s {P}
+Show pane numbers	Ctrl-s q	display-panes
+Detach (tmux keeps running)	Ctrl-s d	detach-client
+Reload tmux config	Ctrl-s r	source-file ~/.tmux.conf
+List all keys	Ctrl-s ?	list-keys -N
+EOF
+)
+
+sel=$(printf '%s\n' "$actions" | awk -F'\t' '{ printf "%-36s \033[2m%-9s\033[0m\t%s\n", $1, $2, $3 }' |
+  fzf --ansi --exact --delimiter='\t' --with-nth=1 --layout=reverse --height=100% --no-border \
+      --info=inline-right --prompt='❯ ' --pointer='▌' ${FZF_THEME_OPTS:-}) || exit 0
+cmd=${sel#*$'\t'}
+
+# Popups and prompts must open after this popup closes.
+later() { tmux run-shell -b "sleep 0.05; tmux $(printf '%q ' "$@")"; }
+case $cmd in
+  @rename-window)  later command-prompt -I "#W" "rename-window -t '$pane' '%%'" ;;
+  @rename-session) later command-prompt -I "#S" "rename-session '%%'" ;;
+  @projects) later display-popup -E -w 70% -h 60% -T " projects " "$HOME/.local/bin/tmux-sessionizer" ;;
+  @lazygit)  later display-popup -E -w 90% -h 90% -d "$dir" -T " lazygit " lazygit ;;
+  @scratch)  later display-popup -E -w 80% -h 75% -d "$dir" -T " scratch shell · exit to close " ;;
+  @theme)    later display-popup -E -w 64 -h 16 -T " theme " "$HOME/.local/bin/theme" ;;
+  *)
+    cmd=${cmd//\{P\}/$pane}; cmd=${cmd//\{D\}/\"$dir\"}
+    eval "tmux $cmd" ;;
+esac
