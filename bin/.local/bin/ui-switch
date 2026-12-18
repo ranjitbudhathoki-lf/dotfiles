@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Switch the whole desktop setup between two UIs. Both live in ~/dotfiles:
+#
+#   classic   branch "main"     the Tokyo Night setup (top tab bar, LazyVim)
+#   next      branch "next-ui"  the task-rail setup (rail, minimal Neovim, new themes)
+#
+#   ui-switch            show the current UI
+#   ui-switch classic    go back to the classic UI
+#   ui-switch next       go to the new UI
+#
+# A frozen copy of the classic UI is also kept as the git tag "classic-ui".
+# Ghostty and tmux reload at once. Open shells and Neovims change after a restart.
+set -euo pipefail
+DOT="$HOME/dotfiles"
+
+current() {
+  case $(git -C "$DOT" branch --show-current) in
+    main) echo classic ;; next-ui) echo next ;; *) echo "other ($(git -C "$DOT" branch --show-current))" ;;
+  esac
+}
+
+link() { # link <target in dotfiles> <link path>: only if the target exists
+  [[ -e $1 ]] || return 0
+  mkdir -p "$(dirname "$2")"
+  [[ -L $2 || ! -e $2 ]] && ln -sfn "$1" "$2"
+}
+
+case ${1:-} in
+  "") echo "UI: $(current)"; exit 0 ;;
+  classic) branch=main ;;
+  next) branch=next-ui ;;
+  -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "usage: ui-switch [classic|next]" >&2; exit 2 ;;
+esac
+
+if [[ -n $(git -C "$DOT" status --porcelain) ]]; then
+  echo "~/dotfiles has uncommitted changes. Commit or stash them first:" >&2
+  git -C "$DOT" status --short >&2
+  exit 1
+fi
+git -C "$DOT" checkout -q "$branch"
+
+# Paths that only one UI has. A link to a missing target does no harm.
+link "$DOT/nvim-next/.config/nvim-next" "$HOME/.config/nvim-next"
+for f in "$DOT"/bin/.local/bin/*; do link "$f" "$HOME/.local/bin/$(basename "$f")"; done
+link "$DOT/ghostty/.config/ghostty/themes" "$HOME/.config/ghostty/themes"
+
+# Colors: keep the theme if this UI has it, else use the UI's default theme.
+theme_id=$(theme current 2>/dev/null || echo tokyonight)
+if [[ ! -f $DOT/theme/.config/theme/themes/$theme_id.sh ]]; then
+  theme_id=tokyonight
+fi
+theme "$theme_id" >/dev/null 2>&1 || true
+
+# tmux: drop the hooks of the other UI, then load this UI's config.
+if tmux info >/dev/null 2>&1; then
+  for h in after-new-window session-created client-session-changed; do tmux set-hook -gu "$h" 2>/dev/null || true; done
+  tmux source-file "$HOME/.tmux.conf"
+  # The classic UI has no task rail: close the rail panes.
+  if [[ $branch == main ]]; then
+    tmux list-panes -a -F '#{pane_id} #{@rail}' | awk '$2 == 1 {print $1}' | while read -r p; do tmux kill-pane -t "$p"; done
+  fi
+fi
+pkill -USR2 -x ghostty 2>/dev/null || true
+
+echo "UI: $(current). Restart open shells and Neovim to finish."
