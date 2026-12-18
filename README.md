@@ -16,6 +16,40 @@ Personal dotfiles for my dev environment, managed with [GNU Stow](https://www.gn
 | oh-my-zsh (custom) | `~/.oh-my-zsh/custom` |
 | tmuxifier (layouts) | `~/.tmuxifier/layouts` |
 
+## Two UIs: classic and next
+
+| UI | Branch | Look |
+|----|--------|------|
+| classic | `main` (frozen copy: tag `classic-ui`) | Tab bar at the top, LazyVim, Tokyo Night |
+| next | `next-ui` | Task rail on the left, one bar at the bottom, minimal Neovim (`nvim-next`), Paper / Phosphor / Slate themes |
+
+```bash
+ui-switch            # which UI is active
+ui-switch classic    # go back to the classic UI
+ui-switch next       # go to the next UI
+```
+
+Ghostty and tmux change at once. Restart open shells and Neovim after a switch.
+
+### Next UI keys
+
+| Key | Action |
+|-----|--------|
+| `Ctrl-s b` | Show / hide the task rail |
+| `Ctrl-h` / `Ctrl-l` | Go into the rail / back to the editor |
+| `j` `k` `Enter` (rail) | Move, open the task in its own window |
+| `r` (rail) | Review the task (`nvim -c LaneReview`) |
+| `R` / `q` (rail) | Rescan now / hide the rail |
+| `Space Space` | Find a file (float) |
+| `Space ,` | Open files, most recent first |
+| `Space /` | Find text |
+| `Space e` / `-` | File tree float / folder as editable text (oil) |
+| `Space p`, `Space 1`-`4` | Pin a file, jump to a pinned file |
+| `Space a` | Show / hide a Claude pane on the right |
+| `Space R`, `Space L` | Pick a Lane task to review, Lane Inbox |
+
+Details: `nvim-next/.config/nvim-next/README.md`.
+
 ## Fresh machine setup
 
 ### 1. Install dependencies
