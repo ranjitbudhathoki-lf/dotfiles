@@ -218,7 +218,7 @@ def palette():
         pass
     c = {}
     try:
-        for line in open(os.path.join(HOME, ".config/theme/themes", f"{tid}.sh")):
+        for line in open(os.path.join(os.environ.get("THEME_CFG") or os.path.join(HOME, ".config/theme"), "themes", f"{tid}.sh")):
             k, _, v = line.strip().partition("=")
             if v.startswith("#"):
                 c[k] = v
@@ -306,6 +306,7 @@ class Rail:
             line(f"{mark}{b}{f}{cut(t['title'], w).ljust(w)}{R}")
             meta = f"{t['repo']} · {age(t['last'])}"
             stat = f"+{t['add']} −{t['del']}"
+            meta = cut(meta, max(4, w - len(stat) - 1))
             pad = max(1, w - len(meta) - len(stat))
             line(f" {b}{dim}{meta}{' ' * pad}{ok}+{t['add']} {err}−{t['del']}{R}")
             idx += 1
@@ -343,6 +344,26 @@ class Rail:
         if wid:
             tmux("set", "-w", "-t", wid, "@task", tag)
 
+    def key(self, k):
+        """Handle one key. Returns True when the rail must stop."""
+        items = self.items()
+        self.msg = ""
+        if k in ("j", "\x1b[B") and items:
+            self.sel = min(self.sel + 1, len(items) - 1)
+        elif k in ("k", "\x1b[A") and items:
+            self.sel = max(self.sel - 1, 0)
+        elif k in ("\r", "\n") and items:
+            self.open_task(items[self.sel])
+        elif k == "r" and items:
+            self.open_task(items[self.sel], review=True)
+        elif k == "R":
+            self.msg = "scanning…"
+            self.wake.set()
+        elif k == "q":
+            toggle()
+            return True
+        return False
+
     def run(self):
         self.redraw = True
         threading.Thread(target=self.scanner, daemon=True).start()
@@ -363,23 +384,15 @@ class Rail:
                 r, _, _ = select.select([sys.stdin], [], [], 0.5)
                 if not r:
                     continue
-                k = os.read(fd, 8).decode(errors="ignore")
-                items = self.items()
-                self.msg = ""
-                if k in ("j", "\x1b[B") and items:
-                    self.sel = min(self.sel + 1, len(items) - 1)
-                elif k in ("k", "\x1b[A") and items:
-                    self.sel = max(self.sel - 1, 0)
-                elif k in ("\r", "\n") and items:
-                    self.open_task(items[self.sel])
-                elif k == "r" and items:
-                    self.open_task(items[self.sel], review=True)
-                elif k == "R":
-                    self.msg = "scanning…"
-                    self.wake.set()
-                elif k == "q":
-                    toggle()
-                    return
+                buf = os.read(fd, 64).decode(errors="ignore")
+                keys = []
+                while buf:  # split into keys: arrow keys are 3 bytes, the rest 1
+                    n = 3 if buf.startswith("\x1b[") else 1
+                    keys.append(buf[:n])
+                    buf = buf[n:]
+                for k in keys:
+                    if self.key(k):
+                        return
                 self.redraw = True
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old)

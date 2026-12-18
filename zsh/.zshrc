@@ -74,6 +74,11 @@ _theme_sync
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd _theme_sync
 
+# --- Neovim -----------------------------------------------------------------------
+# The next UI uses its own Neovim config (~/.config/nvim-next). The classic one stays.
+export NVIM_APPNAME=nvim-next EDITOR=nvim VISUAL=nvim
+alias nvim-classic='NVIM_APPNAME=nvim nvim'
+
 # --- Keys -------------------------------------------------------------------------
 bindkey -s '^f' 'tmux-sessionizer\n'
 

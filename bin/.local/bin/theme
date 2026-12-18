@@ -13,7 +13,7 @@
 #             at the end of ~/.config/starship.toml
 # Neovim watches ~/.local/state/theme/current and changes by itself (lua/ui/theme.lua).
 set -u
-CFG="$HOME/.config/theme"
+CFG="${THEME_CFG:-$HOME/.config/theme}"   # overrides for tests
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/theme"
 DEFAULT=tokyonight
 mkdir -p "$STATE"
@@ -53,7 +53,7 @@ generate() { # generate <id>: write all files in $STATE
 
   # Starship: the palette goes at the end of ~/.config/starship.toml itself, so every
   # shell (also one started before a change) finds the colors.
-  local ss; ss=$(readlink -f "$HOME/.config/starship.toml")   # the real file (it can be a dotfiles link)
+  local ss; ss=$(readlink -f "${THEME_STARSHIP:-$HOME/.config/starship.toml}")   # the real file (it can be a dotfiles link)
   local mark="# >>> theme palette (written by the theme command; do not edit below) >>>"
   {
     sed "/^$mark/,\$d" "$ss" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
