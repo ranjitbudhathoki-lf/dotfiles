@@ -1,0 +1,23 @@
+# Slate: made for the next-ui setup (~/dotfiles, branch next-ui).
+background = #2a2b2f
+foreground = #e6e6e6
+selection-background = #44464d
+selection-foreground = #e6e6e6
+cursor-color = #c6a8ff
+cursor-text = #2a2b2f
+palette = 0=#3a3b41
+palette = 1=#f28b82
+palette = 2=#81c995
+palette = 3=#fdd663
+palette = 4=#8ab4f8
+palette = 5=#c6a8ff
+palette = 6=#78d9ec
+palette = 7=#e6e6e6
+palette = 8=#6b6d73
+palette = 9=#f6aea9
+palette = 10=#a8dab5
+palette = 11=#fde293
+palette = 12=#aecbfa
+palette = 13=#d7c1ff
+palette = 14=#a1e4f2
+palette = 15=#ffffff

@@ -92,7 +92,7 @@ swatch() { # colored blocks for the picker
   printf '%s\033[0m' "$out"
 }
 
-ORDER="tokyonight catppuccin kanagawa rosepine everforest gruvbox nord tokyonight-day catppuccin-latte rosepine-dawn"
+ORDER="slate phosphor paper tokyonight catppuccin kanagawa rosepine everforest gruvbox nord tokyonight-day catppuccin-latte rosepine-dawn"
 
 ids() { # the themes in picker order: the known ones first, then any new files
   local f id; local -A seen=()

@@ -1,0 +1,23 @@
+# Phosphor: made for the next-ui setup (~/dotfiles, branch next-ui).
+background = #0b0d0c
+foreground = #d7c9a1
+selection-background = #2a2f2b
+selection-foreground = #d7c9a1
+cursor-color = #ffb454
+cursor-text = #0b0d0c
+palette = 0=#16191a
+palette = 1=#ff6b5b
+palette = 2=#8fd16a
+palette = 3=#ffb454
+palette = 4=#9ad9c8
+palette = 5=#e6a8d7
+palette = 6=#9ad9c8
+palette = 7=#d7c9a1
+palette = 8=#5d6558
+palette = 9=#ff8a7d
+palette = 10=#a8e08a
+palette = 11=#ffd479
+palette = 12=#b8e8db
+palette = 13=#f0c4e6
+palette = 14=#b8e8db
+palette = 15=#f3e7c4
