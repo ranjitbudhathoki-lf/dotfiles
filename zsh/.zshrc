@@ -1,4 +1,6 @@
-# zsh. Prompt: Starship. Colors: the theme system ("theme" command).
+# zsh, "next" UI. No Oh My Zsh: the few parts in use load directly (startup is faster).
+# Prompt: Starship, one line, transient. Colors: the theme system ("theme" command).
+# Go back to the classic UI: ui-switch classic
 # Backups: ~/.config/ui-backups/
 
 # --- PATH ---------------------------------------------------------------------
@@ -7,16 +9,39 @@ export PATH="$HOME/.local/bin:$HOME/.lane/bin:$HOME/.tmuxifier/bin:$HOME/.openco
 # Machine-local settings (not in the repo): work folders and names.
 [[ -f ~/.config/local/env.sh ]] && { set -a; source ~/.config/local/env.sh; set +a; }
 
-# --- Oh My Zsh ----------------------------------------------------------------
-export ZSH="$HOME/.oh-my-zsh"
-ZSH_THEME=""   # the prompt is Starship
-# git: git aliases (gst, gco, ...)   sudo: Esc Esc adds sudo   extract: unpack any archive
-# fzf: Ctrl-r history, Ctrl-t files, Alt-c folders
-# zsh-autosuggestions: gray suggestions from history (→ accepts)
-# zsh-syntax-highlighting: green / red commands as you type (keep it last)
-plugins=(git sudo extract fzf zsh-autosuggestions zsh-syntax-highlighting)
+# --- Completion and plugins ----------------------------------------------------
+autoload -Uz compinit
+# Full check once a day; else load the saved dump (much faster).
+() {
+  setopt local_options extended_glob
+  local dump=${ZDOTDIR:-$HOME}/.zcompdump
+  if [[ ! -f $dump || -n $dump(#qN.mh+24) ]]; then compinit -d $dump; else compinit -C -d $dump; fi
+}
+OMZ="$HOME/.oh-my-zsh"
+# git aliases (gst, gco, gcm, ...) and "extract" (unpack any archive), from Oh My Zsh's files.
+source "$OMZ/lib/git.zsh"
+source "$OMZ/plugins/git/git.plugin.zsh"
+source "$OMZ/plugins/extract/extract.plugin.zsh"
+# fzf: Ctrl-r history, Ctrl-t files, Alt-c folders.
+source /usr/share/doc/fzf/examples/key-bindings.zsh
+source /usr/share/doc/fzf/examples/completion.zsh
+# Gray suggestions from history (→ accepts).
 ZSH_AUTOSUGGEST_STRATEGY=(history completion)
-source "$ZSH/oh-my-zsh.sh"
+source "$OMZ/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh"
+
+# --- Shell basics (these came from Oh My Zsh before) ----------------------------
+setopt auto_cd auto_pushd pushd_ignore_dups interactive_comments
+bindkey -e
+bindkey '^[[H' beginning-of-line '^[[F' end-of-line '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word '^[[1;5D' backward-word
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search; zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search '^[[B' down-line-or-beginning-search
+alias ls='ls --color=auto' ll='ls -lh' la='ls -lAh' grep='grep --color=auto'
+alias ..='cd ..' ...='cd ../..'
+# Esc Esc puts "sudo" in front of the command.
+_sudo_line() { [[ -z $BUFFER ]] && zle up-history; [[ $BUFFER == sudo\ * ]] && BUFFER=${BUFFER#sudo } || BUFFER="sudo $BUFFER"; zle end-of-line; }
+zle -N _sudo_line; bindkey '\e\e' _sudo_line
 
 # --- History --------------------------------------------------------------------
 HISTSIZE=100000
@@ -54,6 +79,24 @@ bindkey -s '^f' 'tmux-sessionizer\n'
 
 # --- Tools ------------------------------------------------------------------------
 eval "$(starship init zsh)"
+# Transient prompt: after Enter, the full prompt shrinks to "❯", so the scroll history stays clean.
+zle-line-init() {
+  emulate -L zsh
+  [[ $CONTEXT == start ]] || return 0
+  while true; do
+    zle .recursive-edit
+    local -i ret=$?
+    [[ $ret == 0 && $KEYS == $'\4' ]] || break
+    [[ -o ignore_eof ]] || exit 0
+  done
+  local saved_prompt=$PROMPT saved_rprompt=$RPROMPT
+  PROMPT='%F{8}❯%f ' RPROMPT=''
+  zle .reset-prompt
+  PROMPT=$saved_prompt RPROMPT=$saved_rprompt
+  if (( ret )); then zle .send-break; else zle .accept-line; fi
+  return ret
+}
+zle -N zle-line-init
 eval "$(tmuxifier init -)"
 eval "$(zoxide init zsh)"
 
@@ -73,7 +116,7 @@ nvm() {
 # Python
 export PYENV_ROOT="$HOME/.pyenv"
 [[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
-eval "$(pyenv init - zsh)"
+eval "$(pyenv init - --no-rehash zsh)"   # no rehash at startup (it took 0.27 s); run "pyenv rehash" after installs
 export UV_SYSTEM_CERTS=1
 
 # --- Environment ------------------------------------------------------------------
@@ -88,3 +131,6 @@ export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
 alias claude-personal='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
 alias awsauth='source ~/.scripts/aws.sh'
+
+# Green / red commands as you type. Keep this last.
+source "$HOME/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"

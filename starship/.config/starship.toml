@@ -8,9 +8,7 @@
 add_newline = true
 command_timeout = 1000
 palette = "theme"
-format = """
-$directory$git_branch$git_state$git_status$fill$python$nodejs$cmd_duration
-$character"""
+format = "$directory$git_branch$git_state$git_status$cmd_duration$character"
 
 [fill]
 symbol = " "
@@ -29,7 +27,7 @@ truncation_symbol = ""
 [git_branch]
 symbol = " "
 style = "t_acc2"
-format = "[on](t_dim) [$symbol$branch]($style) "
+format = "[$branch]($style) "
 
 [git_state]
 style = "bold t_y"

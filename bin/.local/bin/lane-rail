@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Task rail: a narrow tmux pane on the left that lists the Lane tasks.
+
+  lane-rail            run the rail (inside its tmux pane)
+  lane-rail --follow   tmux hook: put this session's rail into the active window
+  lane-rail --toggle   show / hide the rail for this session (Ctrl-s b)
+
+Sections:
+  TO REVIEW  the agent finished, the branch is not merged, and you have not
+             reviewed it yet (same rule as lane-review-count and the Inbox)
+  WORKING    task.yaml says in_progress
+
+Keys in the rail: j/k move, Enter opens the task window, r reviews the task,
+R rescans, q hides the rail. Ctrl-l goes back to the editor.
+
+Repos: every folder with .lane and .git under LANE_REPOS_ROOT
+(set in ~/.config/local/env.sh).
+"""
+import os, re, select, subprocess, sys, termios, threading, time, tty, shutil
+
+HOME = os.path.expanduser("~")
+WIDTH = 28
+SCAN_EVERY = 30
+
+
+def sh(*args, cwd=None):
+    try:
+        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return ""
+
+
+def tmux(*args):
+    return sh("tmux", *args).strip()
+
+
+def local_env():
+    env = {}
+    p = os.path.join(HOME, ".config/local/env.sh")
+    if os.path.exists(p):
+        out = sh("bash", "-c", f"set -a; source {p}; env")
+        for line in out.splitlines():
+            k, _, v = line.partition("=")
+            env[k] = v
+    return env
+
+
+ENV = local_env()
+ROOT = os.environ.get("LANE_REPOS_ROOT") or ENV.get("LANE_REPOS_ROOT") or os.path.join(HOME, "code")
+PREFIX = os.environ.get("LANE_REPO_PREFIX") or ENV.get("LANE_REPO_PREFIX") or ""
+
+
+# --- tmux plumbing -------------------------------------------------------------
+
+def rail_pane(session):
+    pid = tmux("show", "-qv", "-t", session, "@rail_pane")
+    if pid and tmux("display", "-p", "-t", pid, "#{pane_id}") == pid:
+        return pid
+    return None
+
+
+def follow():
+    session = tmux("display", "-p", "#{session_id}")
+    if not session or tmux("show", "-qv", "-t", session, "@rail_off") == "1":
+        return
+    win = tmux("display", "-p", "#{window_id}")
+    if tmux("display", "-p", "-t", win, "#{window_zoomed_flag}") == "1":
+        return
+    pane = rail_pane(session)
+    if pane is None:
+        first = tmux("list-panes", "-t", win, "-F", "#{pane_id}").split("\n")[0]
+        pane = tmux("split-window", "-hbd", "-l", str(WIDTH), "-t", first, "-P", "-F", "#{pane_id}",
+                    os.path.realpath(__file__))
+        if not pane:
+            return
+        tmux("set", "-t", session, "@rail_pane", pane)
+        tmux("set", "-p", "-t", pane, "@rail", "1")
+        return
+    if tmux("display", "-p", "-t", pane, "#{window_id}") == win:
+        return
+    first = tmux("list-panes", "-t", win, "-F", "#{pane_id}").split("\n")[0]
+    tmux("join-pane", "-hbd", "-l", str(WIDTH), "-s", pane, "-t", first)
+
+
+def toggle():
+    session = tmux("display", "-p", "#{session_id}")
+    pane = rail_pane(session)
+    if pane:
+        tmux("set", "-t", session, "@rail_off", "1")
+        tmux("kill-pane", "-t", pane)
+    else:
+        tmux("set", "-u", "-t", session, "@rail_off")
+        follow()
+
+
+# --- Lane data -----------------------------------------------------------------
+
+def title_of(task_dir, task_id):
+    spec = os.path.join(task_dir, "behavior-spec.md")
+    t = ""
+    try:
+        for line in open(spec):
+            if line.startswith("# "):
+                t = re.sub(r"^[^:]*:\s*", "", line[2:].strip()) if ":" in line else line[2:].strip()
+                break
+    except OSError:
+        pass
+    if not t or t.startswith("<"):
+        feat = os.path.dirname(os.path.dirname(task_dir))
+        for f in sorted(os.listdir(feat)) if os.path.isdir(feat) else []:
+            if f.endswith(".md"):
+                try:
+                    for line in open(os.path.join(feat, f)):
+                        if line.startswith("# "):
+                            t = re.sub(r"^[A-Za-z]+ +[0-9]+ *[—-]+ *", "", line[2:].strip())
+                            break
+                except OSError:
+                    pass
+                if t:
+                    break
+    return t if t and not t.startswith("<") else task_id
+
+
+def task_start(repo, branch):
+    """The commit where the task branch was created (oldest reflog entry). Lane merges a
+    finished task into base_ref, so base_ref...branch is empty; start...branch is the task."""
+    out = sh("git", "-C", repo, "reflog", "show", "--format=%H%x09%gs", f"refs/heads/{branch}").strip()
+    if not out:
+        return None
+    sha, _, msg = out.splitlines()[-1].partition("\t")
+    return sha if msg.startswith("branch: Created from") else None
+
+
+def scan():
+    now = time.time()
+    review, working = [], []
+    if not os.path.isdir(ROOT):
+        return review, working
+    for name in sorted(os.listdir(ROOT)):
+        repo = os.path.join(ROOT, name)
+        if not (os.path.isdir(os.path.join(repo, ".lane")) and os.path.isdir(os.path.join(repo, ".git"))):
+            continue
+        cfg = ""
+        try:
+            cfg = open(os.path.join(repo, ".lane/lane.config")).read()
+        except OSError:
+            pass
+        m = re.search(r'integration_branch"?\s*[:=]\s*"([^"]+)"', cfg)
+        integ = m.group(1) if m else "dev"
+        if sh("git", "-C", repo, "rev-parse", "-q", "--verify", f"origin/{integ}").strip():
+            integ = f"origin/{integ}"
+        reviews = os.path.join(repo, ".git/reviews")
+        short = name[len(PREFIX):] if PREFIX and name.startswith(PREFIX) else name
+        path = None
+        for line in sh("git", "-C", repo, "worktree", "list", "--porcelain").splitlines():
+            if line.startswith("worktree "):
+                path = line[9:]
+                continue
+            if not line.startswith("branch ") or path == repo:
+                continue
+            branch = line[7:].removeprefix("refs/heads/")
+            tid = os.path.basename(path)
+            dirs = [d for d in (os.path.join(path, "docs/features", f, "tasks", tid)
+                                for f in (os.listdir(os.path.join(path, "docs/features"))
+                                          if os.path.isdir(os.path.join(path, "docs/features")) else []))
+                    if os.path.isfile(os.path.join(d, "task.yaml"))]
+            if not dirs:
+                continue
+            tdir = dirs[0]
+            try:
+                y = open(os.path.join(tdir, "task.yaml")).read()
+            except OSError:
+                continue
+            sm = re.search(r'^status:\s*"?([a-z_]+)', y, re.M)
+            status = sm.group(1) if sm else ""
+            bm = re.search(r'^base_ref:\s*"?([^"\n]+)', y, re.M)
+            base = bm.group(1).strip() if bm else integ
+            last = int(sh("git", "-C", path, "log", "-1", "--format=%ct").strip() or 0)
+            item = {"id": tid, "repo": short, "path": path, "branch": branch, "base": base,
+                    "title": title_of(tdir, tid), "last": last}
+            if status == "in_progress":
+                working.append(item)
+                continue
+            if status != "done":
+                continue
+            if subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", branch, integ],
+                              capture_output=True).returncode == 0:
+                continue
+            safe = branch.replace("/", "_")
+            if os.path.exists(os.path.join(reviews, f"{safe}.sent")):
+                continue
+            rj = os.path.join(reviews, f"{safe}.read.json")
+            if os.path.exists(rj) and os.path.getsize(rj) > 0 and open(rj).read().strip() not in ("{}", "[]"):
+                continue
+            if now - last > 14 * 86400:
+                continue
+            ref = task_start(repo, branch) or next(
+                (r for r in (base, f"origin/{base}", integ)
+                 if sh("git", "-C", repo, "rev-parse", "-q", "--verify", r).strip()), integ)
+            st = sh("git", "-C", path, "diff", "--shortstat", f"{ref}...{branch}")
+            a = re.search(r"(\d+) insertion", st)
+            d = re.search(r"(\d+) deletion", st)
+            item["add"], item["del"] = (int(a.group(1)) if a else 0), (int(d.group(1)) if d else 0)
+            review.append(item)
+    review.sort(key=lambda t: -t["last"])
+    working.sort(key=lambda t: -t["last"])
+    return review, working
+
+
+# --- colors ----------------------------------------------------------------------
+
+def palette():
+    state = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local/state")), "theme")
+    tid = "tokyonight"
+    try:
+        tid = open(os.path.join(state, "current")).read().strip() or tid
+    except OSError:
+        pass
+    c = {}
+    try:
+        for line in open(os.path.join(HOME, ".config/theme/themes", f"{tid}.sh")):
+            k, _, v = line.strip().partition("=")
+            if v.startswith("#"):
+                c[k] = v
+    except OSError:
+        pass
+    return c
+
+
+def fg(hexc):
+    if not hexc:
+        return ""
+    h = hexc.lstrip("#")
+    return f"\033[38;2;{int(h[0:2],16)};{int(h[2:4],16)};{int(h[4:6],16)}m"
+
+
+def bg(hexc):
+    if not hexc:
+        return ""
+    h = hexc.lstrip("#")
+    return f"\033[48;2;{int(h[0:2],16)};{int(h[2:4],16)};{int(h[4:6],16)}m"
+
+
+def age(ts):
+    s = max(0, int(time.time() - ts))
+    if s < 3600:
+        return f"{s // 60}m"
+    if s < 86400:
+        return f"{s // 3600}h"
+    return f"{s // 86400}d"
+
+
+def cut(s, n):
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+# --- the rail ----------------------------------------------------------------------
+
+class Rail:
+    def __init__(self):
+        self.review, self.working = [], []
+        self.sel = 0
+        self.scanned = 0
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.msg = ""
+
+    def items(self):
+        return self.review + self.working
+
+    def scanner(self):
+        while True:
+            r, w = scan()
+            with self.lock:
+                self.review, self.working = r, w
+                self.scanned = time.time()
+            self.redraw = True
+            self.wake.wait(SCAN_EVERY)
+            self.wake.clear()
+
+    def draw(self):
+        c = palette()
+        cols, rows = shutil.get_terminal_size((WIDTH, 40))
+        w = cols - 2
+        R = "\033[0m"
+        dim, acc, ok, err, warn, f = fg(c.get("dim")), fg(c.get("acc")), fg(c.get("ok")), fg(c.get("err")), fg(c.get("warn")), fg(c.get("fg"))
+        sel_bg = bg(c.get("hl"))
+        out = []
+
+        def line(s=""):
+            out.append(s)
+
+        def header(label, n, color):
+            line(f" {color}\033[1m{label}{R} {dim}{n}{R}")
+
+        with self.lock:
+            review, working = list(self.review), list(self.working)
+        idx = 0
+        line()
+        header("TO REVIEW", len(review), warn)
+        if not review:
+            line(f" {dim}nothing waits{R}")
+        for t in review:
+            mark = f"{acc}▌{R}" if idx == self.sel else " "
+            b = sel_bg if idx == self.sel else ""
+            line(f"{mark}{b}{f}{cut(t['title'], w).ljust(w)}{R}")
+            meta = f"{t['repo']} · {age(t['last'])}"
+            stat = f"+{t['add']} −{t['del']}"
+            pad = max(1, w - len(meta) - len(stat))
+            line(f" {b}{dim}{meta}{' ' * pad}{ok}+{t['add']} {err}−{t['del']}{R}")
+            idx += 1
+        line()
+        header("WORKING", len(working), acc)
+        if not working:
+            line(f" {dim}no agent works now{R}")
+        for t in working:
+            mark = f"{acc}▌{R}" if idx == self.sel else " "
+            b = sel_bg if idx == self.sel else ""
+            line(f"{mark}{b}{f}{cut(t['title'], w).ljust(w)}{R}")
+            line(f" {b}{dim}{cut(t['repo'] + ' · commit ' + age(t['last']) + ' ago', w)}{R}")
+            idx += 1
+        body = out[: rows - 3]
+        while len(body) < rows - 3:
+            body.append("")
+        foot = self.msg or "⏎ open  r review  q hide"
+        body.append("")
+        body.append(f" {dim}{cut(foot, w)}{R}")
+        body.append(f" {dim}{'scanning…' if not self.scanned else 'updated ' + age(self.scanned) + ' ago'}{R}")
+        sys.stdout.write("\033[H" + "\n".join(s + "\033[K" for s in body) + "\033[J")
+        sys.stdout.flush()
+
+    def open_task(self, t, review=False):
+        name = ("⧉ " if review else "") + cut(t["title"], 18)
+        cmd = "nvim -c LaneReview" if review else "nvim"
+        tag = ("review:" if review else "task:") + t["path"]
+        session = tmux("display", "-p", "#{session_id}")
+        for line in tmux("list-windows", "-t", session, "-F", "#{window_id} #{@task}").splitlines():
+            wid, _, task = line.partition(" ")
+            if task == tag:
+                tmux("select-window", "-t", wid)
+                return
+        wid = tmux("new-window", "-P", "-F", "#{window_id}", "-n", name, "-c", t["path"], cmd)
+        if wid:
+            tmux("set", "-w", "-t", wid, "@task", tag)
+
+    def run(self):
+        self.redraw = True
+        threading.Thread(target=self.scanner, daemon=True).start()
+        sys.stdout.write("\033[?25l\033[?1049h")
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+        last_draw = 0
+        try:
+            while True:
+                # Alone in the window: the editor is gone, so the window goes too.
+                if tmux("display", "-p", "-t", os.environ.get("TMUX_PANE", ""), "#{window_panes}") == "1":
+                    return
+                if time.time() - last_draw > 2 or self.redraw:
+                    self.draw()
+                    last_draw = time.time()
+                    self.redraw = False
+                r, _, _ = select.select([sys.stdin], [], [], 0.5)
+                if not r:
+                    continue
+                k = os.read(fd, 8).decode(errors="ignore")
+                items = self.items()
+                self.msg = ""
+                if k in ("j", "\x1b[B") and items:
+                    self.sel = min(self.sel + 1, len(items) - 1)
+                elif k in ("k", "\x1b[A") and items:
+                    self.sel = max(self.sel - 1, 0)
+                elif k in ("\r", "\n") and items:
+                    self.open_task(items[self.sel])
+                elif k == "r" and items:
+                    self.open_task(items[self.sel], review=True)
+                elif k == "R":
+                    self.msg = "scanning…"
+                    self.wake.set()
+                elif k == "q":
+                    toggle()
+                    return
+                self.redraw = True
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+            sys.stdout.write("\033[?1049l\033[?25h")
+
+
+if __name__ == "__main__":
+    if "--follow" in sys.argv:
+        follow()
+    elif "--toggle" in sys.argv:
+        toggle()
+    elif "--scan" in sys.argv:  # debug: print what the rail sees
+        r, w = scan()
+        for t in r:
+            print("review ", t["repo"], age(t["last"]), t["title"], f"+{t['add']} -{t['del']}")
+        for t in w:
+            print("working", t["repo"], age(t["last"]), t["title"])
+    else:
+        Rail().run()
