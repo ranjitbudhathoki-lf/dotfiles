@@ -13,6 +13,13 @@
 set -euo pipefail
 DOT="$HOME/dotfiles"
 
+# git checkout replaces this file while it runs, so run from a copy.
+if [[ -z ${UI_SWITCH_COPY:-} ]]; then
+  copy=$(mktemp); cp "$0" "$copy"
+  UI_SWITCH_COPY=1 exec bash "$copy" "$@"
+fi
+trap 'rm -f "$0"' EXIT
+
 current() {
   case $(git -C "$DOT" branch --show-current) in
     main) echo classic ;; next-ui) echo next ;; *) echo "other ($(git -C "$DOT" branch --show-current))" ;;
@@ -29,7 +36,7 @@ case ${1:-} in
   "") echo "UI: $(current)"; exit 0 ;;
   classic) branch=main ;;
   next) branch=next-ui ;;
-  -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|help) sed -n '2,13p' "$DOT/bin/.local/bin/ui-switch" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "usage: ui-switch [classic|next]" >&2; exit 2 ;;
 esac
 
@@ -43,7 +50,7 @@ git -C "$DOT" checkout -q "$branch"
 # Paths that only one UI has. A link to a missing target does no harm.
 link "$DOT/nvim-next/.config/nvim-next" "$HOME/.config/nvim-next"
 for f in "$DOT"/bin/.local/bin/*; do link "$f" "$HOME/.local/bin/$(basename "$f")"; done
-link "$DOT/ghostty/.config/ghostty/themes" "$HOME/.config/ghostty/themes"
+for f in "$DOT"/ghostty/.config/ghostty/themes/*; do link "$f" "$HOME/.config/ghostty/themes/$(basename "$f")"; done
 
 # Colors: keep the theme if this UI has it, else use the UI's default theme.
 theme_id=$(theme current 2>/dev/null || echo tokyonight)
