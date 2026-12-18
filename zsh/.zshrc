@@ -128,6 +128,8 @@ export UV_SYSTEM_CERTS=1
 export LIBVA_DRIVER_NAME=iHD
 # Use the system CA bundle (includes the corporate CA) for AWS CLI, boto3, Python and Node
 export AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+# Default AWS profile: the MFA session that awsauth writes (awsauth still overrides it per shell)
+export AWS_PROFILE='mfa-terminal-1'
 export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
